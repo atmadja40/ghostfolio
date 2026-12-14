@@ -40,6 +40,8 @@ export class PortfolioSnapshotProcessor {
     name: PORTFOLIO_SNAPSHOT_PROCESS_JOB_NAME
   })
   public async calculatePortfolioSnapshot(job: Job<PortfolioSnapshotQueueJob>) {
+    let isCachingSnapshot = false;
+
     try {
       const startTime = performance.now();
 
@@ -85,6 +87,7 @@ export class PortfolioSnapshotProcessor {
         this.configurationService.get('CACHE_QUOTES_TTL')
       );
 
+      isCachingSnapshot = true;
       await this.redisCacheService.set(
         this.redisCacheService.getPortfolioSnapshotKey({
           calculationType: job.data.calculationType,
@@ -97,12 +100,20 @@ export class PortfolioSnapshotProcessor {
         } as unknown as PortfolioSnapshotValue),
         CACHE_TTL_INFINITE
       );
+      isCachingSnapshot = false;
 
       return snapshot;
     } catch (error) {
-      this.logger.error(
-        `Portfolio snapshot calculation of user '${job.data.userId}' has failed: ${error.message}`
-      );
+      if (isCachingSnapshot) {
+        this.logger.error(
+          `Could not cache portfolio snapshot for user '${job.data.userId}': ${error.message}`,
+          error.stack
+        );
+      } else {
+        this.logger.error(
+          `Portfolio snapshot calculation of user '${job.data.userId}' has failed: ${error.message}`
+        );
+      }
 
       throw error;
     }
