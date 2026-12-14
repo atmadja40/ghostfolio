@@ -1,7 +1,6 @@
-
+import { PortfolioService } from '@ghostfolio/api/app/portfolio/portfolio.service';
 import { ActivitiesService } from '@ghostfolio/api/services/activities/activities.service';
 import { ImportService } from '@ghostfolio/api/services/import/import.service';
-import { PortfolioService } from '@ghostfolio/api/app/portfolio/portfolio.service';
 import { PrismaService } from '@ghostfolio/api/services/prisma/prisma.service';
 import { PropertyService } from '@ghostfolio/api/services/property/property.service';
 import {
@@ -56,14 +55,14 @@ export class AutomatedDividendImportService {
 
       for (const user of users) {
         try {
-          const settingsRecord =
-            await this.prismaService.settings.findUnique({
-              where: { userId: user.id }
-            });
+          const settingsRecord = await this.prismaService.settings.findUnique({
+            where: { userId: user.id }
+          });
 
           const userCurrency =
-            (settingsRecord?.settings as UserWithSettings['settings']['settings'])
-              ?.baseCurrency ?? DEFAULT_CURRENCY;
+            (
+              settingsRecord?.settings as UserWithSettings['settings']['settings']
+            )?.baseCurrency ?? DEFAULT_CURRENCY;
 
           // Create an isolated NestJS request context for this user.
           const contextId = ContextIdFactory.create();
