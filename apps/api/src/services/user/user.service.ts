@@ -105,7 +105,7 @@ export class UserService {
     scopes,
     user
   }: {
-    impersonationUserId: string;
+    impersonationUserId?: string;
     locale?: string;
     scopes: string[];
     user: UserWithSettings;
@@ -132,19 +132,19 @@ export class UserService {
           name: 'asc'
         },
         where: {
-          userId: impersonationUserId || user.id
+          userId: impersonationUserId ?? user.id
         }
       }),
       this.prismaService.order.groupBy({
         _min: { date: true },
         by: ['type'],
         orderBy: { _min: { date: 'asc' } },
-        where: { userId: impersonationUserId || user.id }
+        where: { userId: impersonationUserId ?? user.id }
       }),
       impersonationUserId
         ? this.user({ id: impersonationUserId })
         : Promise.resolve<UserWithSettings | null>(null),
-      this.tagService.getTagsForUser(impersonationUserId || user.id)
+      this.tagService.getTagsForUser(impersonationUserId ?? user.id)
     ]);
 
     const activitiesCount = impersonationUserId
@@ -495,11 +495,14 @@ export class UserService {
           permissions.deleteOwnUser
         );
 
-        // Reset offer
-        user.subscription.offer.coupon = undefined;
-        user.subscription.offer.couponId = undefined;
-        user.subscription.offer.durationExtension = undefined;
-        user.subscription.offer.label = undefined;
+        // Reset offer (createStripeCheckoutSession() in SubscriptionService
+        // validates the checkout against this offer)
+        if (user.subscription.offer) {
+          user.subscription.offer.coupon = undefined;
+          user.subscription.offer.couponId = undefined;
+          user.subscription.offer.durationExtension = undefined;
+          user.subscription.offer.label = undefined;
+        }
       }
 
       if (
@@ -592,9 +595,7 @@ export class UserService {
       languageCode?: string;
     } = { data: {} }
   ): Promise<User> {
-    if (!data.provider) {
-      data.provider = 'ANONYMOUS';
-    }
+    data.provider ??= 'ANONYMOUS';
 
     if (!data.role) {
       const hasAdmin = await this.hasAdmin();
@@ -707,6 +708,8 @@ export class UserService {
     const { accessToken, hashedAccessToken } = this.generateAccessToken({
       userId
     });
+
+    await this.prismaService.authDevice.deleteMany({ where: { userId } });
 
     await this.prismaService.user.update({
       data: { accessToken: hashedAccessToken },

@@ -49,7 +49,7 @@ export class InfoService {
     const info: Partial<InfoItem> = {};
     let isReadOnlyMode: boolean | undefined;
     let latestFearAndGreedStocksMarketDataPromise:
-      Promise<MarketData> | undefined;
+      Promise<MarketData | null> | undefined;
 
     const globalPermissions: string[] = [];
 
@@ -203,12 +203,16 @@ export class InfoService {
     let statistics: Statistics;
 
     try {
-      statistics = JSON.parse(
-        await this.redisCacheService.get(InfoService.CACHE_KEY_STATISTICS)
+      const cachedStatistics = await this.redisCacheService.get(
+        InfoService.CACHE_KEY_STATISTICS
       );
 
-      if (statistics) {
-        return statistics;
+      if (cachedStatistics) {
+        statistics = JSON.parse(cachedStatistics);
+
+        if (statistics) {
+          return statistics;
+        }
       }
     } catch {}
 

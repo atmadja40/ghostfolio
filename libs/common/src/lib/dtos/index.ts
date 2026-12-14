@@ -1,3 +1,4 @@
+import { AccountBalanceDto } from './account-balance.dto';
 import { AuthDeviceDto } from './auth-device.dto';
 import { CountryDto } from './country.dto';
 import { CreateAccessDto } from './create-access.dto';
@@ -16,12 +17,13 @@ import { CreateWatchlistItemDto } from './create-watchlist-item.dto';
 import { DeleteOwnUserDto } from './delete-own-user.dto';
 import { HoldingDto } from './holding.dto';
 import { MergeAssetProfileDto } from './merge-asset-profile.dto';
+import { OAuthAuthorizeConsentDto } from './oauth-authorize-consent.dto';
+import { OAuthAuthorizePreviewDto } from './oauth-authorize-preview.dto';
 import { ScraperConfigurationDto } from './scraper-configuration.dto';
 import { SectorDto } from './sector.dto';
 import { TransferBalanceDto } from './transfer-balance.dto';
 import { UpdateAccessDto } from './update-access.dto';
 import { UpdateAccountDto } from './update-account.dto';
-import { UpdateAssetProfileDataDto } from './update-asset-profile-data.dto';
 import { UpdateAssetProfileDto } from './update-asset-profile.dto';
 import { UpdateBulkMarketDataDto } from './update-bulk-market-data.dto';
 import { UpdateMarketDataDto } from './update-market-data.dto';
@@ -33,6 +35,7 @@ import { UpdateTagDto } from './update-tag.dto';
 import { UpdateUserSettingDto } from './update-user-setting.dto';
 
 export {
+  AccountBalanceDto,
   AuthDeviceDto,
   CountryDto,
   CreateAccessDto,
@@ -51,12 +54,13 @@ export {
   DeleteOwnUserDto,
   HoldingDto,
   MergeAssetProfileDto,
+  OAuthAuthorizeConsentDto,
+  OAuthAuthorizePreviewDto,
   ScraperConfigurationDto,
   SectorDto,
   TransferBalanceDto,
   UpdateAccessDto,
   UpdateAccountDto,
-  UpdateAssetProfileDataDto,
   UpdateAssetProfileDto,
   UpdateBulkMarketDataDto,
   UpdateMarketDataDto,
