@@ -139,7 +139,7 @@ Find answers to commonly asked questions about self-hosting Ghostfolio in our [F
 
 #### a. Run environment
 
-Run the following command to start the Docker images from [Docker Hub](https://hub.docker.com/r/ghostfolio/ghostfolio):
+Run the following command to start the application image published by this fork to [GitHub Container Registry](https://github.com/atmadja40/ghostfolio/pkgs/container/ghostfolio):
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d

@@ -1,7 +1,7 @@
 name: ghostfolio
 services:
   ghostfolio:
-    image: docker.io/ghostfolio/ghostfolio:latest
+    image: ghcr.io/atmadja40/ghostfolio:latest
     container_name: ghostfolio
     restart: unless-stopped
     init: true
