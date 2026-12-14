@@ -125,6 +125,9 @@ export class AutomatedDividendImportService {
                 continue;
               }
 
+              const currency =
+                dividendActivity.assetProfile.currency ?? userCurrency;
+
               // Never assign a dividend to an arbitrary account.
               // ImportService only supplies accountId when the account
               // can be determined unambiguously.
@@ -144,7 +147,7 @@ export class AutomatedDividendImportService {
               await this.activitiesService.createActivity({
                 accountId,
                 comment: 'Automated Dividend Import',
-                currency: dividendActivity.assetProfile.currency,
+                currency,
                 date: dividendActivity.date,
                 fee: dividendActivity.fee ?? 0,
                 quantity: dividendActivity.quantity,
@@ -153,7 +156,7 @@ export class AutomatedDividendImportService {
                 SymbolProfile: {
                   connectOrCreate: {
                     create: {
-                      currency: dividendActivity.assetProfile.currency,
+                      currency,
                       dataSource: dividendActivity.assetProfile.dataSource,
                       name: dividendActivity.assetProfile.name,
                       symbol: dividendActivity.assetProfile.symbol,
