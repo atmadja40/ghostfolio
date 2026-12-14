@@ -1,0 +1,87 @@
+name: Sync upstream main
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Prepare upstream sync branch
+        id: sync
+        run: |
+          set -euo pipefail
+
+          branch="sync/upstream-main"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/ghostfolio/ghostfolio.git
+          git fetch origin
+          git fetch upstream main
+
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            git switch --create "$branch" --track "origin/$branch"
+          else
+            git switch --create "$branch" origin/main
+          fi
+
+          merge_ref() {
+            if ! git merge --no-edit "$1"; then
+              echo "Could not merge $1 automatically. Resolve the conflicts on $branch and rerun this workflow." \
+                | tee -a "$GITHUB_STEP_SUMMARY"
+              git status --short
+              git diff --name-only --diff-filter=U | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          }
+
+          merge_ref origin/main
+          merge_ref upstream/main
+
+          if git diff --quiet origin/main HEAD; then
+            echo "No upstream changes to propose." >> "$GITHUB_STEP_SUMMARY"
+            echo "has_updates=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git push origin "$branch"
+          echo "has_updates=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update upstream pull request
+        if: steps.sync.outputs.has_updates == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="sync/upstream-main"
+          pr_number="$(gh pr list --state open --base main --head "$branch" --json number --jq '.[0].number // empty')"
+          body="This PR integrates the latest changes from [ghostfolio/ghostfolio](https://github.com/ghostfolio/ghostfolio) main. Review fork-specific features, including automated dividend import, and wait for the Build code validation before merging."
+
+          if [ -n "$pr_number" ]; then
+            gh pr edit "$pr_number" --title "chore: sync upstream main" --body "$body"
+          else
+            gh pr create --base main --head "$branch" \
+              --title "chore: sync upstream main" \
+              --body "$body"
+          fi
+
+      - name: Run Build code validation
+        if: steps.sync.outputs.has_updates == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-code.yml --ref sync/upstream-main
