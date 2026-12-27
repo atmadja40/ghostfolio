@@ -1,8 +1,10 @@
-import { PortfolioService } from '@ghostfolio/api/app/portfolio/portfolio.service';
 import { ActivitiesService } from '@ghostfolio/api/services/activities/activities.service';
+import { DataProviderService } from '@ghostfolio/api/services/data-provider/data-provider.service';
 import { ImportService } from '@ghostfolio/api/services/import/import.service';
+import { PortfolioService } from '@ghostfolio/api/services/portfolio/portfolio.service';
 import { PrismaService } from '@ghostfolio/api/services/prisma/prisma.service';
 import { PropertyService } from '@ghostfolio/api/services/property/property.service';
+import { SubscriptionService } from '@ghostfolio/api/services/subscription/subscription.service';
 import {
   DEFAULT_CURRENCY,
   PROPERTY_IS_READ_ONLY_MODE
@@ -18,9 +20,11 @@ export class AutomatedDividendImportService {
 
   public constructor(
     private readonly activitiesService: ActivitiesService,
+    private readonly dataProviderService: DataProviderService,
     private readonly moduleRef: ModuleRef,
     private readonly prismaService: PrismaService,
-    private readonly propertyService: PropertyService
+    private readonly propertyService: PropertyService,
+    private readonly subscriptionService: SubscriptionService
   ) {}
 
   public async importDividendsForAllUsers(): Promise<number> {
@@ -41,13 +45,16 @@ export class AutomatedDividendImportService {
     let totalHoldings = 0;
     let totalImportedDividends = 0;
     let totalInvalidDividends = 0;
+    let totalPremiumSkippedHoldings = 0;
     let totalUsers = 0;
     let totalAmbiguousAccounts = 0;
 
     try {
       const users = await this.prismaService.user.findMany({
         select: {
-          id: true
+          createdAt: true,
+          id: true,
+          subscriptions: true
         }
       });
 
@@ -64,13 +71,22 @@ export class AutomatedDividendImportService {
               settingsRecord?.settings as UserWithSettings['settings']['settings']
             )?.baseCurrency ?? DEFAULT_CURRENCY;
 
+          // Resolve the user's subscription the same way UserService does,
+          // so that premium data providers are handled like in the manual
+          // dividend import (getDividends returns [] for Basic users).
+          const subscription = await this.subscriptionService.getSubscription({
+            createdAt: user.createdAt,
+            subscriptions: user.subscriptions
+          });
+
           // Create an isolated NestJS request context for this user.
           const contextId = ContextIdFactory.create();
 
           const request = {
             user: {
               id: user.id,
-              settings: settingsRecord
+              settings: settingsRecord,
+              subscription
             }
           } as unknown as RequestWithUser;
 
@@ -104,8 +120,29 @@ export class AutomatedDividendImportService {
               continue;
             }
 
+            // Skip holdings whose data source requires Ghostfolio Premium
+            // when the user has a Basic subscription: getDividends would
+            // return [] and the skip would be indistinguishable from
+            // "no dividends found".
+            if (
+              this.dataProviderService.isPremiumRequired({
+                dataSource,
+                subscription
+              })
+            ) {
+              totalPremiumSkippedHoldings++;
+
+              this.logger.warn(
+                `Skipping dividend for user ${user.id}, ` +
+                  `${dataSource}/${symbol}: data source requires Ghostfolio Premium and the user has a Basic subscription.`
+              );
+
+              continue;
+            }
+
             const candidateDividends = await importService.getDividends({
               dataSource,
+              subscription,
               symbol,
               userCurrency,
               userId: user.id
@@ -208,6 +245,7 @@ export class AutomatedDividendImportService {
         `invalid=${totalInvalidDividends}, ` +
         `missingAssetProfile=${holdingsWithoutAssetProfile}, ` +
         `ambiguousAccounts=${totalAmbiguousAccounts}, ` +
+        `premiumSkipped=${totalPremiumSkippedHoldings}, ` +
         `imported=${totalImportedDividends}`
     );
 
