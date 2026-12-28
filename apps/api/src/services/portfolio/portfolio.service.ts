@@ -297,7 +297,7 @@ export class PortfolioService {
       this.getDetails({
         userId,
         withExcludedAccounts,
-filters: filtersWithoutSearchQueryFilter
+        filters: filtersWithoutSearchQueryFilter
       }),
       this.userService.user({ id: userId })
     ]);
