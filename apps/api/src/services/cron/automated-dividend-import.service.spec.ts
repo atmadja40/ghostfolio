@@ -1,9 +1,10 @@
-
 import { ActivitiesService } from '@ghostfolio/api/services/activities/activities.service';
+import { DataProviderService } from '@ghostfolio/api/services/data-provider/data-provider.service';
 import { ImportService } from '@ghostfolio/api/services/import/import.service';
-import { PortfolioService } from '@ghostfolio/api/app/portfolio/portfolio.service';
+import { PortfolioService } from '@ghostfolio/api/services/portfolio/portfolio.service';
 import { PrismaService } from '@ghostfolio/api/services/prisma/prisma.service';
 import { PropertyService } from '@ghostfolio/api/services/property/property.service';
+import { SubscriptionService } from '@ghostfolio/api/services/subscription/subscription.service';
 
 import { ModuleRef } from '@nestjs/core';
 
@@ -12,15 +13,21 @@ import { AutomatedDividendImportService } from './automated-dividend-import.serv
 describe('AutomatedDividendImportService', () => {
   let activitiesService: ActivitiesService;
   let automatedDividendImportService: AutomatedDividendImportService;
+  let dataProviderService: DataProviderService;
   let importService: ImportService;
   let moduleRef: ModuleRef;
   let portfolioService: PortfolioService;
   let prismaService: PrismaService;
   let propertyService: PropertyService;
+  let subscriptionService: SubscriptionService;
 
   beforeEach(() => {
     activitiesService = {
       createActivity: jest.fn()
+    } as any;
+
+    dataProviderService = {
+      isPremiumRequired: jest.fn()
     } as any;
 
     importService = {
@@ -49,6 +56,10 @@ describe('AutomatedDividendImportService', () => {
       getByKey: jest.fn()
     } as any;
 
+    subscriptionService = {
+      getSubscription: jest.fn()
+    } as any;
+
     jest.spyOn(moduleRef, 'resolve').mockImplementation(async (token: any) => {
       if (token === PortfolioService) {
         return portfolioService;
@@ -61,11 +72,19 @@ describe('AutomatedDividendImportService', () => {
       throw new Error(`Unexpected provider: ${token?.name}`);
     });
 
+    jest.spyOn(dataProviderService, 'isPremiumRequired').mockReturnValue(false);
+
+    jest
+      .spyOn(subscriptionService, 'getSubscription')
+      .mockResolvedValue({ type: 'Basic' } as any);
+
     automatedDividendImportService = new AutomatedDividendImportService(
       activitiesService,
+      dataProviderService,
       moduleRef,
       prismaService,
-      propertyService
+      propertyService,
+      subscriptionService
     );
   });
 
@@ -74,7 +93,9 @@ describe('AutomatedDividendImportService', () => {
 
     jest.spyOn(prismaService.user, 'findMany').mockResolvedValue([
       {
-        id: 'user-1'
+        createdAt: new Date('2020-01-01'),
+        id: 'user-1',
+        subscriptions: []
       }
     ] as any);
 
@@ -120,6 +141,14 @@ describe('AutomatedDividendImportService', () => {
 
     expect(moduleRef.registerRequestByContextId).toHaveBeenCalledTimes(1);
 
+    expect(importService.getDividends).toHaveBeenCalledWith({
+      dataSource: 'YAHOO',
+      subscription: { type: 'Basic' },
+      symbol: 'AAPL',
+      userCurrency: 'USD',
+      userId: 'user-1'
+    });
+
     expect(moduleRef.resolve).toHaveBeenCalledWith(
       PortfolioService,
       expect.any(Object),
@@ -160,7 +189,9 @@ describe('AutomatedDividendImportService', () => {
 
     jest.spyOn(prismaService.user, 'findMany').mockResolvedValue([
       {
-        id: 'user-1'
+        createdAt: new Date('2020-01-01'),
+        id: 'user-1',
+        subscriptions: []
       }
     ] as any);
 
@@ -204,5 +235,108 @@ describe('AutomatedDividendImportService', () => {
 
     expect(importedCount).toBe(0);
     expect(activitiesService.createActivity).not.toHaveBeenCalled();
+  });
+
+  it('should skip holdings of a premium data source for Basic users', async () => {
+    jest.spyOn(propertyService, 'getByKey').mockResolvedValue(false);
+
+    jest.spyOn(prismaService.user, 'findMany').mockResolvedValue([
+      {
+        createdAt: new Date('2020-01-01'),
+        id: 'user-1',
+        subscriptions: []
+      }
+    ] as any);
+
+    jest.spyOn(prismaService.settings, 'findUnique').mockResolvedValue({
+      settings: {
+        baseCurrency: 'USD'
+      }
+    } as any);
+
+    jest.spyOn(portfolioService, 'getHoldings').mockResolvedValue([
+      {
+        assetProfile: {
+          dataSource: 'EOD_HISTORICAL_DATA',
+          symbol: 'AAPL'
+        },
+        quantity: 10
+      }
+    ] as any);
+
+    jest.spyOn(dataProviderService, 'isPremiumRequired').mockReturnValue(true);
+
+    const importedCount =
+      await automatedDividendImportService.importDividendsForAllUsers();
+
+    expect(importedCount).toBe(0);
+    expect(importService.getDividends).not.toHaveBeenCalled();
+    expect(activitiesService.createActivity).not.toHaveBeenCalled();
+  });
+
+  it('should import dividends of a premium data source for Premium users', async () => {
+    jest.spyOn(propertyService, 'getByKey').mockResolvedValue(false);
+
+    jest
+      .spyOn(subscriptionService, 'getSubscription')
+      .mockResolvedValue({ type: 'Premium' } as any);
+
+    jest.spyOn(prismaService.user, 'findMany').mockResolvedValue([
+      {
+        createdAt: new Date('2020-01-01'),
+        id: 'user-1',
+        subscriptions: []
+      }
+    ] as any);
+
+    jest.spyOn(prismaService.settings, 'findUnique').mockResolvedValue({
+      settings: {
+        baseCurrency: 'USD'
+      }
+    } as any);
+
+    jest.spyOn(portfolioService, 'getHoldings').mockResolvedValue([
+      {
+        assetProfile: {
+          dataSource: 'EOD_HISTORICAL_DATA',
+          symbol: 'AAPL'
+        },
+        quantity: 10
+      }
+    ] as any);
+
+    jest.spyOn(importService, 'getDividends').mockResolvedValue([
+      {
+        accountId: 'acc-1',
+        assetProfile: {
+          currency: 'USD',
+          dataSource: 'EOD_HISTORICAL_DATA',
+          name: 'Apple Inc.',
+          symbol: 'AAPL'
+        },
+        date: new Date('2026-05-01'),
+        error: undefined,
+        fee: 0,
+        quantity: 10,
+        type: 'DIVIDEND',
+        unitPrice: 0.25,
+        value: 2.5
+      }
+    ] as any);
+
+    const importedCount =
+      await automatedDividendImportService.importDividendsForAllUsers();
+
+    expect(importedCount).toBe(1);
+
+    expect(importService.getDividends).toHaveBeenCalledWith({
+      dataSource: 'EOD_HISTORICAL_DATA',
+      subscription: { type: 'Premium' },
+      symbol: 'AAPL',
+      userCurrency: 'USD',
+      userId: 'user-1'
+    });
+
+    expect(activitiesService.createActivity).toHaveBeenCalledTimes(1);
   });
 });
