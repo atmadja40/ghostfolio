@@ -66,7 +66,7 @@ jobs:
       - name: Open or update upstream pull request
         if: steps.sync.outputs.has_updates == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.SYNC_PAT }}
         run: |
           branch="sync/upstream-main"
           pr_number="$(gh pr list --state open --base main --head "$branch" --json number --jq '.[0].number // empty')"
