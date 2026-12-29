@@ -72,12 +72,17 @@ jobs:
           pr_number="$(gh pr list --state open --base main --head "$branch" --json number --jq '.[0].number // empty')"
           body="This PR integrates the latest changes from [ghostfolio/ghostfolio](https://github.com/ghostfolio/ghostfolio) main. Review fork-specific features, including automated dividend import, and wait for the Build code validation before merging."
 
+          # REST API instead of `gh pr create`: the GraphQL createPullRequest
+          # mutation is refused for tokens in this repo
+          # ("Resource not accessible by ... (createPullRequest)"), for both
+          # GITHUB_TOKEN (runs #2-#3) and the SYNC_PAT fine-grained PAT (run #4).
           if [ -n "$pr_number" ]; then
-            gh pr edit "$pr_number" --title "chore: sync upstream main" --body "$body"
+            gh api "repos/atmadja40/ghostfolio/pulls/$pr_number" -X PATCH \
+              -f title="chore: sync upstream main" -f body="$body"
           else
-            gh pr create --base main --head "$branch" \
-              --title "chore: sync upstream main" \
-              --body "$body"
+            gh api repos/atmadja40/ghostfolio/pulls \
+              -f title="chore: sync upstream main" \
+              -f head="$branch" -f base="main" -f body="$body"
           fi
 
       - name: Run Build code validation
