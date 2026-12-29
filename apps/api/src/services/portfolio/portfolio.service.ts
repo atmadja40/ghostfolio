@@ -2270,6 +2270,7 @@ export class PortfolioService {
     const {
       dividendYieldPercent,
       dividendYieldPercentWithCurrencyEffect,
+      errors,
       totalCashInBaseCurrency,
       totalInvestment,
       totalInvestmentWithCurrencyEffect,
@@ -2324,7 +2325,10 @@ export class PortfolioService {
 
     const [
       cashDetailsWithExcludedAccounts,
-      valueOfExcludedActivitiesInBaseCurrency
+      {
+        hasErrors: hasExcludedActivitiesErrors,
+        value: valueOfExcludedActivitiesInBaseCurrency
+      }
     ] = await Promise.all([
       this.accountService.getCashDetails({
         userId,
@@ -2337,6 +2341,16 @@ export class PortfolioService {
         subscriptionType: user?.subscription?.type
       })
     ]);
+
+    const hasMissingExchangeRates =
+      hasCashErrors ||
+      Boolean(cashDetailsWithExcludedAccounts.hasErrors) ||
+      hasExcludedActivitiesErrors ||
+      Boolean(
+        errors?.some(({ reason }) => {
+          return reason === 'MISSING_EXCHANGE_RATE';
+        })
+      );
 
     const excludedBalanceInBaseCurrency = new Big(
       cashDetailsWithExcludedAccounts.balanceInBaseCurrency
@@ -2419,6 +2433,7 @@ export class PortfolioService {
       )
         .plus(fees)
         .toNumber(),
+      ...(hasMissingExchangeRates ? { hasMissingExchangeRates: true } : {}),
       interestInBaseCurrency: interest.toNumber(),
       liabilitiesInBaseCurrency: liabilities.toNumber(),
       totalAssetsInBaseCurrency: totalAssetsInBaseCurrency.toNumber(),
@@ -2742,7 +2757,9 @@ export class PortfolioService {
           })
         : { values: [] };
 
-    return getSum(
+    let hasErrors = false;
+
+    const value = getSum(
       openHoldings.map(({ latestActivity, quantity }) => {
         const { assetProfile, currency, unitPrice } = latestActivity;
 
@@ -2753,27 +2770,31 @@ export class PortfolioService {
           );
         })?.marketPrice;
 
-        if (!marketPrice) {
-          // Fall back to the unit price of the latest activity without a
-          // market price
-          return new Big(
+        const convertedValue = marketPrice
+          ? this.exchangeRateDataService.toCurrency(
+              quantity.mul(marketPrice).toNumber(),
+              assetProfile.currency ?? userCurrency,
+              userCurrency
+            )
+          : // Fall back to the unit price of the latest activity without a
+            // market price
             this.exchangeRateDataService.toCurrency(
               quantity.mul(unitPrice).toNumber(),
               currency ?? assetProfile.currency ?? userCurrency,
               userCurrency
-            ) ?? 0
-          );
+            );
+
+        if (convertedValue === undefined) {
+          hasErrors = true;
+
+          return new Big(0);
         }
 
-        return new Big(
-          this.exchangeRateDataService.toCurrency(
-            quantity.mul(marketPrice).toNumber(),
-            assetProfile.currency ?? userCurrency,
-            userCurrency
-          ) ?? 0
-        );
+        return new Big(convertedValue);
       })
     );
+
+    return { hasErrors, value };
   }
 
   private isExcludedFromAnalysis(activity: Activity) {
