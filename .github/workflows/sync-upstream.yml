@@ -69,7 +69,7 @@ jobs:
           GH_TOKEN: ${{ secrets.SYNC_PAT }}
         run: |
           branch="sync/upstream-main"
-          pr_number="$(gh pr list --state open --base main --head "$branch" --json number --jq '.[0].number // empty')"
+          pr_number="$(gh pr list --repo atmadja40/ghostfolio --state open --base main --head "$branch" --json number --jq '.[0].number // empty')"
           body="This PR integrates the latest changes from [ghostfolio/ghostfolio](https://github.com/ghostfolio/ghostfolio) main. Review fork-specific features, including automated dividend import, and wait for the Build code validation before merging."
 
           # REST API instead of `gh pr create`: the GraphQL createPullRequest
@@ -85,8 +85,9 @@ jobs:
               -f head="$branch" -f base="main" -f body="$body"
           fi
 
-      - name: Run Build code validation
-        if: steps.sync.outputs.has_updates == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run build-code.yml --ref sync/upstream-main
+      # Note: no explicit "Run Build code validation" step. PRs created with
+      # SYNC_PAT trigger the pull_request workflows (Build code, Docker image)
+      # automatically, unlike PRs created with GITHUB_TOKEN. The previous
+      # explicit `gh workflow run` dispatch was removed: besides being
+      # redundant, `gh` resolved the repository to the upstream
+      # ghostfolio/ghostfolio (HTTP 403 on the dispatch), so the run failed.
